@@ -1,0 +1,30 @@
+{
+  "scope": "Single synthetic scheduling day, real HTTP, SQLite and independent half-hour enumeration",
+  "date": "2026-12-07",
+  "pools": 3,
+  "teams": 3,
+  "planning": {
+    "demand_combinations": 600,
+    "ready": 312,
+    "blocked": 288,
+    "decisions_matching_reference": 600,
+    "blocked_with_later_window": 141,
+    "blocked_by_quota": 48,
+    "blocked_at_any_deadline": 147,
+    "request_pool_windows_passing_first_slot_only": 303,
+    "board_unchanged_after_planning": true
+  },
+  "reservation": {
+    "selected_pool": "atlas-b",
+    "start": "10:00",
+    "end": "12:00",
+    "competing_clients": 12,
+    "created": 1,
+    "conflicts": 11,
+    "identical_retry_receipts": 12,
+    "gpu_hours_charged_once": 8.0,
+    "gpu_hours_returned": 8.0,
+    "restart_preserved_booking": true,
+    "replay_after_release_reopened_booking": false
+  }
+}

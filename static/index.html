@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>算窗 Compute Window · GPU 容量调度</title>
+  <link rel="stylesheet" href="/static/styles.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <a href="#main" class="skip">跳至工作台</a>
+  <header class="mast">
+    <div class="mast-inner">
+      <a class="brand" href="#main" aria-label="算窗工作台">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span>算窗</span><span class="brand-en" lang="en">Compute Window</span>
+      </a>
+      <nav aria-label="工作区导航"><a href="#timeline">资源排程</a><a href="#bookings">预约记录</a></nav>
+    </div>
+  </header>
+  <main id="main">
+    <div class="intro">
+      <div><h1>GPU 容量调度</h1><p>按训练窗口核对卡数、维护时段与团队配额。</p></div>
+      <div class="date-box"><span class="calendar-icon" aria-hidden="true"></span><div><span>调度日</span><strong id="day">读取中</strong></div></div>
+    </div>
+    <div id="notice" role="status" aria-live="polite" hidden></div>
+    <div class="workspace">
+      <section id="timeline" class="panel timeline">
+        <div class="panel-head"><div><h2>资源池时间表</h2><p id="pool-summary">正在读取容量与预约记录…</p></div>
+          <button id="refresh" type="button" class="quiet-button">刷新</button>
+        </div>
+        <div class="legend" aria-label="时间表图例"><span><i class="key available"></i>空闲</span><span><i class="key allocated"></i>预约</span><span><i class="key upkeep"></i>维护</span><span><i class="key proposal"></i>所选窗口</span></div>
+        <div class="timeline-scroll" tabindex="0" role="region" aria-label="资源池小时视图，可横向滚动"><div id="timescale"></div></div>
+      </section>
+      <section id="request" class="panel request">
+        <div class="panel-head"><div><h2>预约申请</h2><p>为一次训练选择连续的 GPU 时段。</p></div></div>
+        <form id="request-form"><fieldset id="fields" disabled>
+          <label class="wide" for="job">任务名称<input id="job" name="label" required maxlength="100" value="视觉模型增量训练" autocomplete="off"></label>
+          <label for="team">所属团队<select id="team" name="team_id" required></select></label>
+          <label for="model">GPU 型号<select id="model" name="model" required></select></label>
+          <label for="gpu-count">GPU 数量<input name="gpus" id="gpu-count" type="number" min="1" step="1" value="4" required></label>
+          <label for="duration">连续时长<select name="duration_slots" id="duration" required></select></label>
+          <label for="from">最早开始<select name="earliest" id="from" required></select></label>
+          <label for="until">最晚结束<select name="deadline" id="until" required></select></label>
+          <div id="quota" class="quota wide"></div>
+          <button class="primary wide" id="generate" type="submit">生成排程方案 <span aria-hidden="true">→</span></button>
+        </fieldset></form>
+      </section>
+      <section id="result" class="panel result" aria-labelledby="result-title">
+        <div class="panel-head"><div><h2 id="result-title">排程方案</h2><p id="plan-caption">提交申请后，在这里选择可用窗口。</p></div><span id="plan-badge" class="badge">待生成</span></div>
+        <div id="plan-body"></div>
+      </section>
+      <section id="bookings" class="panel bookings">
+        <div class="panel-head"><div><h2>预约记录</h2><p>调度日内已占用的训练时段。</p></div><span id="booking-count" class="count"></span></div>
+        <div id="booking-list"></div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
