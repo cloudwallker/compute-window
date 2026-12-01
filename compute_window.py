@@ -8,6 +8,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from scheduler import DAY, SLOTS, DomainError, Request, clock, digest, ranked_windows, slot_at, text_field
+import maintenance
 import waitlist
 
 
@@ -68,6 +69,7 @@ TEAM_USAGE = """
 # User confirmations carry their own idempotency key. An automatic award uses a queue FK
 # instead, leaving the entire user-supplied key namespace available for direct reservations.
 MANAGEABLE = "(b.request_key IS NOT NULL OR EXISTS(SELECT 1 FROM waitlist w WHERE w.reservation_id=b.id))"
+FIXED_ONLY = " AND NOT " + MANAGEABLE + " AND NOT EXISTS(SELECT 1 FROM maintenance_window m WHERE m.booking_id=b.id)"
 BOOKING_READ = "SELECT b.*, " + MANAGEABLE + " AS manageable FROM booking b"
 
 
@@ -96,7 +98,7 @@ class CapacityStore:
         if not self._memory:
             Path(path).parent.mkdir(parents=True, exist_ok=True)
         with self.transaction(write=True) as db:
-            for statement in SCHEMA + waitlist.SCHEMA:
+            for statement in SCHEMA + waitlist.SCHEMA + maintenance.SCHEMA:
                 db.execute(statement)
             db.executemany("INSERT OR IGNORE INTO pool VALUES(?,?,?,?,?)", POOLS)
             db.executemany("INSERT OR IGNORE INTO team VALUES(?,?,?)", TEAMS)
@@ -128,6 +130,8 @@ class CapacityStore:
             active = [public_booking(b) for b in db.execute(
                 BOOKING_READ + " WHERE b.released=0 ORDER BY b.start_slot,b.end_slot,b.id")]
             entries = [waitlist.public_entry(r) for r in db.execute(waitlist.ENTRY_READ + " ORDER BY w.sequence")]
+            windows = [maintenance.public_window(r) for r in db.execute(
+                maintenance.WINDOW_READ + " ORDER BY b.start_slot,b.pool_id,b.id")]
             teams = [{
                 "id": t["id"], "name": t["name"], "quota_gpu_hours": t["quota_slots"] / 2,
                 "used_gpu_hours": t["used_slots"] / 2,
@@ -135,12 +139,12 @@ class CapacityStore:
         for pool in pools:
             pool["bookings"] = [r for r in active if r["pool_id"] == pool["id"]]
         return {"date": DAY, "starts_at": clock(0), "ends_at": clock(SLOTS), "slot_minutes": 30,
-                "pools": pools, "teams": teams, "waitlist": entries,
+                "pools": pools, "teams": teams, "waitlist": entries, "maintenance_windows": windows,
                 "reservations": [r for r in active if r["kind"] == "reservation"]}
 
     def _evaluate(self, db, request, baseline_only=False):
         # Under the counterfactual, keep the fixed schedule for both team usage and pool capacity.
-        fixed = " AND NOT " + MANAGEABLE if baseline_only else ""
+        fixed = FIXED_ONLY if baseline_only else ""
         team = db.execute(TEAM_USAGE + fixed + " WHERE t.id=? GROUP BY t.id", (request.team_id,)).fetchone()
         if team is None:
             raise DomainError(404, "未找到所选团队。")
@@ -185,7 +189,7 @@ class CapacityStore:
             if self._evaluate(db, request)[0]:
                 raise DomainError(409, "当前已有可用窗口，请直接选择并确认预约。")
             if not self._evaluate(db, request, baseline_only=True)[0]:
-                raise DomainError(409, "即使已预约的任务全数释放，基线排程或团队配额仍无法满足原条件。")
+                raise DomainError(409, "即使任务预约释放、动态维护结束，基线排程或团队配额仍无法满足原条件。")
             entry_id = "wq-" + uuid.uuid4().hex
             db.execute("""
                 INSERT INTO waitlist(id,request_key,team_id,label,model,gpus,duration_slots,earliest,deadline)
@@ -232,22 +236,48 @@ class CapacityStore:
             if row is None:
                 raise DomainError(404, "未找到该预约。")
             if not row["manageable"]:
-                raise DomainError(409, "基线预约和维护时段由资源池管理员管理。")
-            replayed = bool(row["released"])
-            if not replayed:
-                db.execute("UPDATE booking SET released=1 WHERE id=?", (reservation_id,))
-                pending = db.execute("SELECT * FROM waitlist WHERE status='waiting' ORDER BY sequence").fetchall()
-                for entry in pending:
-                    request = waitlist.request_for(entry)
-                    windows = self._evaluate(db, request)[0]
-                    if windows:
-                        allocated = reserve(db, request, windows[0])
-                        db.execute("""
-                            UPDATE waitlist SET status='allocated',reservation_id=?,trigger_reservation_id=?
-                            WHERE id=?
-                        """, (allocated, reservation_id, entry["id"]))
-                row = booking_by_id(db, reservation_id)
-            promotions = db.execute(waitlist.ENTRY_READ + " WHERE w.trigger_reservation_id=? ORDER BY w.sequence",
-                                    (reservation_id,))
-            return {"reservation": public_booking(row), "replayed": replayed,
-                    "promotions": [waitlist.public_entry(r) for r in promotions]}
+                raise DomainError(409, "此条目无法通过预约释放；动态维护请使用结束维护操作。")
+            result = self._release_capacity(db, row)
+            result["reservation"] = public_booking(booking_by_id(db, reservation_id))
+            return result
+
+    def preview_maintenance(self, payload):
+        window = maintenance.Window.parse(payload)
+        with self.transaction() as db:
+            return maintenance.preview(db, window)
+
+    def schedule_maintenance(self, payload):
+        window = maintenance.Window.parse(payload)
+        preview_id = text_field(payload, "preview_id", "预览标识", 128)
+        key = text_field(payload, "idempotency_key", "幂等键", 128)
+        with self.transaction(write=True) as db:
+            return maintenance.schedule(db, window, preview_id, key)
+
+    def finish_maintenance(self, maintenance_id):
+        with self.transaction(write=True) as db:
+            row = db.execute(maintenance.WINDOW_READ + " WHERE m.booking_id=?", (maintenance_id,)).fetchone()
+            if row is None:
+                if booking_by_id(db, maintenance_id):
+                    raise DomainError(409, "只有动态维护窗口才能通过此操作结束。")
+                raise DomainError(404, "未找到该维护窗口。")
+            result = self._release_capacity(db, row)
+            result["maintenance"] = maintenance.public_window(booking_by_id(db, maintenance_id))
+            return result
+
+    def _release_capacity(self, db, row):
+        trigger = row["id"]
+        replayed = bool(row["released"])
+        if not replayed:
+            db.execute("UPDATE booking SET released=1 WHERE id=?", (trigger,))
+            pending = db.execute("SELECT * FROM waitlist WHERE status='waiting' ORDER BY sequence").fetchall()
+            for entry in pending:
+                request = waitlist.request_for(entry)
+                windows = self._evaluate(db, request)[0]
+                if windows:
+                    allocated = reserve(db, request, windows[0])
+                    db.execute("""
+                        UPDATE waitlist SET status='allocated',reservation_id=?,trigger_reservation_id=?
+                        WHERE id=?
+                    """, (allocated, trigger, entry["id"]))
+        promotions = db.execute(waitlist.ENTRY_READ + " WHERE w.trigger_reservation_id=? ORDER BY w.sequence", (trigger,))
+        return {"replayed": replayed, "promotions": [waitlist.public_entry(r) for r in promotions]}

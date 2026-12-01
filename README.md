@@ -2,9 +2,9 @@
 
 A GPU reservation desk for machine learning teams.
 
-Choose a GPU model, card count, duration and deadline. The scheduling agent checks reservations, maintenance and team quotas across the entire window. If existing users hold the resources, a team can compare a later finish or authorize a waitlist request under its original deadline.
+Choose a GPU model, card count, duration and deadline. The scheduling agent checks reservations, maintenance and team quotas across the entire window. Teams can authorize a waitlist request under the original deadline. Operators can review occupied cards and find the earliest safe time to take capacity offline.
 
-English · [中文](README_ZH.md) · [Reservation measurements](verification/acceptance-result.json) · [Waitlist measurements](verification/waitlist-result.json)
+English · [中文](README_ZH.md) · [Reservation measurements](verification/acceptance-result.json) · [Waitlist measurements](verification/waitlist-result.json) · [Maintenance measurements](verification/maintenance-result.json)
 
 ![Scheduling desk showing three resource pools, a two-hour A100 request and its three candidate windows](docs/capacity-board.png)
 
@@ -31,6 +31,14 @@ On the initial calendar, reserve four A100s from 10:00 to 12:00 for two hours. S
 ![Queue showing a waiting A100 task, an allocated L40S task and a withdrawn request](docs/waitlist-handoff.png)
 
 A request can join only if it would fit with the fixed bookings and maintenance left in place. Each release checks waiting requests in arrival order. An older request that still cannot fit keeps its place while later feasible work can proceed. The scheduler recalculates capacity and quota after each allocation. The release and all resulting bookings commit in a single SQLite transaction. Releasing an L40S reservation can free team quota for a job in an A100 pool.
+
+## Plan pool maintenance
+
+Open **资源池维护** and preview taking eight cards offline in Atlas A from 10:00 to 12:00. A training job occupies all eight cards during the first hour. The four half-hour shortfalls are 8, 8, 0 and 0. Choose **采用建议时段** to review 11:00–13:00, then confirm to schedule maintenance. Operators can also take fewer cards offline and leave the remaining capacity available for training.
+
+![Half-hour capacity, overlapping training and the earliest alternative for an Atlas A maintenance window](docs/maintenance-preview.png)
+
+Confirmation rechecks the request and the target interval's booking history under the writer lock. An overlapping booking created and then released still invalidates the preview. Changes in another pool or a disjoint interval leave it valid. Maintenance consumes pool capacity without charging a team. Finishing it frees the cards and allocates eligible waiting work in the same transaction. The receipt lists the awards triggered by that finish.
 
 ## Decisions and guarantees
 
@@ -63,12 +71,16 @@ The upgrade drill creates active and released reservations with the previous pub
 python -m unittest discover -s tests -v
 python verification/acceptance.py
 python verification/waitlist_acceptance.py
+python verification/maintenance_acceptance.py
 ```
 
-Run the upgrade drill from a clone containing the previous Git revision.
+The maintenance runner adds two training reservations to three pools and independently checks 1,020 proposals across 2,310 half-hour rows, including conflicting bookings and the earliest alternative. There were 508 immediately feasible proposals and 512 with shortfalls. Of those blocked, 376 could move later the same day with their original pool, card count and duration. In a separate test, twelve simultaneous requests to finish one maintenance window produced one waitlist award. All eight direct claims for those cards received HTTP 409. [Acceptance runner](verification/maintenance_acceptance.py) · [Measurements](verification/maintenance-result.json)
+
+Run the upgrade drills from a clone containing the previous Git revisions. The maintenance upgrade preserved ten booking rows and four waitlist entries. An existing eight-card request kept its place while new partial maintenance was active and received all eight cards when the operator ended it. [Upgrade report](verification/maintenance-upgrade-result.json)
 
 ```shell
 python verification/waitlist_upgrade.py
+python verification/maintenance_upgrade.py
 ```
 
 For the optional desktop and 390-pixel browser walkthrough, install Playwright and Chromium, then run the browser check.
@@ -78,6 +90,7 @@ python -m pip install playwright
 python -m playwright install chromium
 python verification/browser.py
 python verification/browser_waitlist.py
+python verification/browser_maintenance.py
 ```
 
 ## HTTP API
@@ -90,6 +103,9 @@ python verification/browser_waitlist.py
 | `POST /api/waitlist` | Send the original request and `idempotency_key` to authorize automatic allocation. First admission returns 201, a matching retry 200. Directly bookable requests, infeasible requests and conflicting key reuse return 409. |
 | `POST /api/waitlist/{id}/cancel` | Send `{}` to withdraw a waiting entry. An allocated entry returns 409 and can be released through its linked booking. |
 | `POST /api/reservations/{id}/release` | Send `{}` to release a direct or waitlist booking. The `promotions` list identifies this release's awards. A retry returns the original handoff receipt. |
+| `POST /api/maintenance/preview` | Send `pool_id`, `label`, `start`, `end` and `gpus`. Returns half-hour availability and shortfalls, bookings overlapping a deficit, the earliest available alternative and a `preview_id`. |
+| `POST /api/maintenance` | Send the original request with `preview_id` and `idempotency_key`. Creation returns 201, a matching retry 200, and an invalidated or blocked preview 409. |
+| `POST /api/maintenance/{id}/finish` | Send `{}` to end operator-scheduled maintenance. The receipt includes the maintenance status and its `promotions`, and remains available on retry or restart. |
 
 ## Job context
 

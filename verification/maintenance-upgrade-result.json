@@ -1,0 +1,17 @@
+{
+  "previous_commit": "d116f11ec49a5bc93b1819f61267770d0ba52b9d",
+  "previous_rows_preserved": {
+    "pool": 3,
+    "team": 3,
+    "booking": 10,
+    "waitlist": 4
+  },
+  "old_waitlist_receipts_replayed": 4,
+  "old_release_receipt_preserved": true,
+  "old_pending_entry_received_booking": true,
+  "old_eight_gpu_request_waited_through_new_partial_maintenance": true,
+  "new_maintenance_finish_handed_off": true,
+  "restart_preserved_maintenance_receipt": true,
+  "sqlite_integrity": "ok",
+  "foreign_key_violations": 0
+}

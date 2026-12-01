@@ -1,0 +1,38 @@
+{
+  "scope": "One synthetic scheduling day, real HTTP, file-backed SQLite, independent board enumeration",
+  "preview_matrix": {
+    "proposals": 1020,
+    "ready": 508,
+    "blocked": 512,
+    "blocked_with_later_window": 376,
+    "half_hour_rows_verified": 2310,
+    "board_unchanged": true
+  },
+  "stale_previews": {
+    "same_window_changed_but_still_fits_http": 409,
+    "writes_from_stale_schedule": 0,
+    "other_pool_and_disjoint_time_preserved_preview": true
+  },
+  "atomic_handoff": {
+    "example_requested": "Atlas A 10:00-12:00, 8 GPUs",
+    "shortfall_by_half_hour": [
+      8,
+      8,
+      0,
+      0
+    ],
+    "earliest_alternative": {
+      "start": "11:00",
+      "end": "13:00"
+    },
+    "schedule_clients": 8,
+    "new_windows": 1,
+    "finish_clients": 12,
+    "handoffs_on_finish": 1,
+    "competing_direct_reservations_rejected": 8,
+    "gpu_hours_charged_to_team_by_maintenance": 0,
+    "gpu_hours_charged_by_first_handoff": 8.0,
+    "queued_jobs_allocated_after_finish_then_release": 2,
+    "end_receipt_preserved_across_restart": true
+  }
+}

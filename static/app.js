@@ -201,6 +201,7 @@ function renderWaitlist() {
   if (!visible.length) list.append(element("p", "empty", entries.length ? "当前筛选下没有记录。" : "暂无候补。符合条件的受阻任务可在排程方案中授权候补。"));
   const teams = new Map(board.teams.map(t => [t.id, t.name]));
   const active = new Map(board.reservations.map(r => [r.id, r]));
+  const maintenance = new Map((board.maintenance_windows || []).map(w => [w.id, w]));
   for (const item of visible) {
     const row = element("article", "wait-row");
     row.id = "wait-" + item.id;
@@ -215,8 +216,18 @@ function renderWaitlist() {
       const allocation = item.allocation || booking;
       if (allocation) state.append(element("small", "", (allocation.pool_name || allocation.pool_id) + " · " + allocation.start + "–" + allocation.end));
       const receipt = element("details", "wait-receipt");
-      receipt.append(element("summary", "", "接续凭证"), element("p", "", "获配预约 " + item.reservation_id),
-        element("p", "", "触发释放的预约 " + item.trigger_reservation_id));
+      receipt.append(element("summary", "", "接续凭证"), element("p", "", "获配预约 " + item.reservation_id));
+      const source = maintenance.get(item.trigger_reservation_id);
+      if (source) {
+        const context = element("p", "", "触发接续的维护 ");
+        const anchor = element("a", "", source.label + " · " + source.start + "–" + source.end);
+        anchor.href = "#maint-window-" + encodeURIComponent(source.id);
+        anchor.addEventListener("click", () => { byId("maintenance").open = true; });
+        context.append(anchor);
+        receipt.append(context);
+      } else {
+        receipt.append(element("p", "", "触发释放的预约 " + item.trigger_reservation_id));
+      }
       state.append(receipt);
       if (booking) {
         const link = element("a", "", "查看预约");
@@ -243,6 +254,7 @@ function renderWaitlist() {
 function renderRecords() {
   renderBookings();
   renderWaitlist();
+  maintenanceDesk.render();
 }
 
 function clearPlan() {
@@ -257,6 +269,7 @@ function controls() {
   byId("fields").disabled = !board || loadingBoard || mutation;
   byId("generate").disabled = loadingPlan || loadingBoard || mutation;
   byId("refresh").disabled = loadingBoard || mutation;
+  maintenanceDesk.controls();
 }
 
 async function refresh() {
@@ -268,6 +281,7 @@ async function refresh() {
     byId("day").textContent = board.date;
     byId("pool-summary").textContent = board.pools.length + " 个资源池 · " + board.pools.reduce((n, p) => n + p.capacity, 0) + " 张 GPU · 每格 1 小时";
     setupForm();
+    maintenanceDesk.populate();
     renderTimeline();
   } finally {
     loadingBoard = false;

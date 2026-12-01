@@ -2,9 +2,9 @@
 
 面向机器学习团队的 GPU 算力预约工作台。
 
-训练任务需要连续两小时使用四张卡。算窗逐半小时核对已有预约、维护安排和团队配额。如果原时段被占，团队可以比较稍晚的窗口，也可以保留截止时间，授权排程 Agent 在资源归还时自动预约。
+训练任务需要连续两小时使用四张卡。算窗逐半小时核对已有预约、维护安排和团队配额。团队可以保留截止时间，授权排程 Agent 在资源归还时自动预约。运维人员也可以在维护前检查哪些卡已有任务、最早何时可以下线。
 
-[English](README.md) · 中文 · [预约实测](verification/acceptance-result.json) · [候补实测](verification/waitlist-result.json)
+[English](README.md) · 中文 · [预约实测](verification/acceptance-result.json) · [候补实测](verification/waitlist-result.json) · [维护实测](verification/maintenance-result.json)
 
 ![三个资源池的日程、四张 A100 的两小时申请和三个候选窗口](docs/capacity-board.png)
 
@@ -31,6 +31,14 @@ python server.py
 ![同时展示等待、获配和撤回任务的候补队列](docs/waitlist-handoff.png)
 
 登记时系统检查，即使只保留固定任务和维护，原条件是否仍有解。释放时按登记顺序逐项尝试，跳过当前无法满足的申请，保留其顺位。每次分配后重新计算剩余容量和团队额度。原预约释放、候补转为预约和扣减配额在同一 SQLite 事务内提交。团队额度跨池共享，因此释放 L40S 预约也可能使 A100 申请获配。
+
+## 为资源池安排维护
+
+打开「资源池维护」，在 Atlas A 选择 10:00–12:00、下线 8 张卡，然后点击「预演维护」。语言模型续训占用了前一小时的全部 8 张卡。四个半小时时段的缺口依次为 8、8、0、0。点击「采用建议时段」，工作台会重新预演 11:00–13:00，确认后才占用维护容量。也可以只下线部分卡，池内其余容量可继续安排训练。
+
+![维护前逐半小时核对 Atlas A 空卡、冲突预约和最早替代时段](docs/maintenance-preview.png)
+
+确认时，服务在同一写事务内核对原申请和目标时段的占用记录。期间若新增相交的预约，即使它随后已经释放，也要重新预演。其他池的变动和同池不相交的变动不影响此次确认。维护占卡期间不消耗团队额度。操作员结束维护时，系统归还该窗口的容量，同时检查候补队列，在回执中列出本次触发的分配。
 
 ## 排程与一致性
 
@@ -63,12 +71,16 @@ Agent 通过规则调用配额核查、连续窗口搜索和候选排序。容�
 python -m unittest discover -s tests -v
 python verification/acceptance.py
 python verification/waitlist_acceptance.py
+python verification/maintenance_acceptance.py
 ```
 
-在保有 Git 历史的仓库中，可另跑升级验收。
+在有两笔临时训练预约的三个池里，验收程序逐项核对了 1,020 个维护方案，覆盖 2,310 个半小时时段、冲突占用与替代窗口。508 个方案可按原计划安排，512 个存在缺口，其中 376 个可以在当天稍后完成同规格维护。另一组验收中，12 个并发结束请求只触发一笔候补分配，同期 8 个直接争抢该窗口的请求均收到 409。[维护验收程序](verification/maintenance_acceptance.py) · [实测结果](verification/maintenance-result.json)
+
+在保有 Git 历史的仓库中，可另跑升级验收。维护版本从上一版保留了 10 条占用与 4 项候补。一次部分维护延后了原八卡任务的分配，该任务保留原顺位，维护结束时获得了全部八卡。[维护升级报告](verification/maintenance-upgrade-result.json)
 
 ```shell
 python verification/waitlist_upgrade.py
+python verification/maintenance_upgrade.py
 ```
 
 桌面和 390 像素窄屏验收另用 Playwright 与 Chromium，可通过以下命令复现。
@@ -78,6 +90,7 @@ python -m pip install playwright
 python -m playwright install chromium
 python verification/browser.py
 python verification/browser_waitlist.py
+python verification/browser_maintenance.py
 ```
 
 ## HTTP 接口
@@ -90,6 +103,9 @@ python verification/browser_waitlist.py
 | `POST /api/waitlist` | 原始需求加 `idempotency_key` 表示授权自动分配。首次登记返回 201，同键同需求返回 200。已可直接预约、条件始终无法满足或同键异内容返回 409。 |
 | `POST /api/waitlist/{id}/cancel` | 提交 `{}` 撤回等待中的授权，可重复调用。已获配时返回 409，请从关联预约释放资源。 |
 | `POST /api/reservations/{id}/release` | 提交 `{}` 释放用户创建或候补获配的预约。`promotions` 列出本次释放触发的分配。重试会返回原接续记录。 |
+| `POST /api/maintenance/preview` | 提交 `pool_id`、`label`、`start`、`end`、`gpus`。返回每半小时的空卡和缺口、缺卡时段内的占用、可用的最早替代窗口及 `preview_id`。 |
+| `POST /api/maintenance` | 原维护申请加上 `preview_id` 和 `idempotency_key`。新建返回 201，同一提交重试返回 200，目标时段已变化或仍有冲突时返回 409。 |
+| `POST /api/maintenance/{id}/finish` | 提交 `{}` 结束工作台安排的维护，返回维护状态和 `promotions`。重试或重启后仍可取回当次接续记录。 |
 
 ## 对应岗位
 

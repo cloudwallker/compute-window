@@ -15,6 +15,7 @@ STATIC = Path(__file__).resolve().parent / "static"
 ASSETS = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/static/app.js": ("app.js", "text/javascript; charset=utf-8"),
+    "/static/maintenance.js": ("maintenance.js", "text/javascript; charset=utf-8"),
     "/static/styles.css": ("styles.css", "text/css; charset=utf-8"),
 }
 MAX_BODY = 16 * 1024
@@ -112,6 +113,19 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(200, self.server.store.board())
                 return
         if method == "POST":
+            if path == "/api/maintenance/preview":
+                self.send_json(200, self.server.store.preview_maintenance(self.read_object()))
+                return
+            if path == "/api/maintenance":
+                result = self.server.store.schedule_maintenance(self.read_object())
+                self.send_json(200 if result["replayed"] else 201, result)
+                return
+            finish = re.fullmatch(r"/api/maintenance/([\w-]+)/finish", path, re.ASCII)
+            if finish:
+                if self.read_object():
+                    raise RequestError(400, "结束维护请提交空 JSON 对象。")
+                self.send_json(200, self.server.store.finish_maintenance(finish.group(1)))
+                return
             if path == "/api/plans":
                 self.send_json(200, propose(self.server.store, self.read_object()))
                 return
