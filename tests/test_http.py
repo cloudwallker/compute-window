@@ -31,6 +31,18 @@ class HttpContractTests(unittest.TestCase):
         self.assertEqual(ok(self.base, "/api/board"), board)
         self.assertFalse(ok(self.base, url, {})["replayed"])
 
+    def test_reservation_lookup_preserves_released_receipts(self):
+        option = ok(self.base, "/api/plans", DEFAULT)["options"][0]
+        created = ok(self.base, "/api/reservations", dict(DEFAULT, option_id=option["id"], idempotency_key="receipt"))
+        path = "/api/reservations/" + created["reservation"]["id"]
+        self.assertEqual(ok(self.base, path), created["reservation"])
+        released = ok(self.base, path + "/release", {})["reservation"]
+        self.assertEqual(ok(self.base, path), released)
+        with self.assertRaises(HTTPError) as missing:
+            urlopen(self.base + "/api/reservations/unknown", timeout=5)
+        self.assertEqual(missing.exception.code, 404)
+        missing.exception.close()
+
     def test_suggestion_needs_a_new_plan(self):
         original = dict(DEFAULT, deadline="11:00")
         result = ok(self.base, "/api/plans", original)

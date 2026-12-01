@@ -230,6 +230,13 @@ class CapacityStore:
             booking_id = reserve(db, request, chosen, key, signature)
             return {"reservation": public_booking(booking_by_id(db, booking_id)), "replayed": False}
 
+    def reservation(self, reservation_id):
+        with self.transaction() as db:
+            row = booking_by_id(db, reservation_id)
+            if row is None or row["kind"] != "reservation":
+                raise DomainError(404, "未找到该预约。")
+            return public_booking(row)
+
     def release(self, reservation_id):
         with self.transaction(write=True) as db:
             row = booking_by_id(db, reservation_id)
