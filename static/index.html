@@ -15,7 +15,7 @@
         <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
         <span>算窗</span><span class="brand-en" lang="en">Compute Window</span>
       </a>
-      <nav aria-label="工作区导航"><a href="#timeline">资源排程</a><a href="#bookings">预约记录</a></nav>
+      <nav aria-label="工作区导航"><a href="#timeline">资源排程</a><a href="#waitlist">候补</a><a href="#bookings">预约记录</a></nav>
     </div>
   </header>
   <main id="main">
@@ -49,6 +49,12 @@
       <section id="result" class="panel result" aria-labelledby="result-title">
         <div class="panel-head"><div><h2 id="result-title">排程方案</h2><p id="plan-caption">提交申请后，在这里选择可用窗口。</p></div><span id="plan-badge" class="badge">待生成</span></div>
         <div id="plan-body"></div>
+      </section>
+      <section id="waitlist" class="panel waitlist" aria-labelledby="waitlist-title">
+        <div class="panel-head"><div><h2 id="waitlist-title">候补队列</h2><p id="waitlist-summary">调度日内授权自动接续的训练任务。</p></div>
+          <label class="wait-filter"><span>状态</span><select id="waitlist-filter" aria-label="筛选候补状态"><option value="all">全部状态</option><option value="waiting">等待中</option><option value="allocated">已接续</option><option value="cancelled">已撤回</option></select></label>
+        </div>
+        <div id="waitlist-list"></div>
       </section>
       <section id="bookings" class="panel bookings">
         <div class="panel-head"><div><h2>预约记录</h2><p>调度日内已占用的训练时段。</p></div><span id="booking-count" class="count"></span></div>

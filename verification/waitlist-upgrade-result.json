@@ -1,0 +1,13 @@
+{
+  "previous_commit": "266c7f2ebfcd478318852f629f4825c5e1003456",
+  "unchanged_rows_on_upgrade": {
+    "pool": 3,
+    "team": 3,
+    "booking": 9
+  },
+  "previous_confirmation_receipts_replayed": 2,
+  "previous_active_booking_handed_off": true,
+  "handoff_receipt_preserved_after_restart": true,
+  "sqlite_integrity": "ok",
+  "foreign_key_violations": 0
+}

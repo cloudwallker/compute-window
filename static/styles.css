@@ -41,7 +41,7 @@ h1 { font-size: clamp(27px, 2.55vw, 40px); letter-spacing: -.045em; font-weight:
 .date-box span:not(.calendar-icon) { display: block; color: var(--muted); font-size: 11px; margin-bottom: 2px; }
 .date-box strong { font: 600 15px var(--mono); }
 .calendar-icon { width: 29px; height: 28px; border: 1.5px solid #93a69f; border-radius: 5px; background: linear-gradient(0deg, transparent 65%, #93a69f 66% 70%, transparent 71%); }
-.workspace { display: grid; grid-template-columns: minmax(0, 1.86fr) minmax(300px, 1fr); gap: 18px; align-items: start; grid-template-areas: "timeline request" "result request" "bookings bookings"; }
+.workspace { display: grid; grid-template-columns: minmax(0, 1.86fr) minmax(300px, 1fr); gap: 18px; align-items: start; grid-template-areas: "timeline request" "result request" "waitlist waitlist" "bookings bookings"; }
 .panel { background: #fff; border: 1px solid var(--line); border-radius: 12px; min-width: 0; overflow: hidden; scroll-margin-top: 12px; }
 .timeline { grid-area: timeline; } .request { grid-area: request; } .result { grid-area: result; } .bookings { grid-area: bookings; }
 .panel-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; padding: 19px 21px 13px; }
@@ -120,15 +120,35 @@ select { padding-right: 3px; }
 .booking-actions { display: flex; flex-wrap: wrap; gap: 4px; }
 .minor-button { padding: 4px 7px; }
 .booking-actions p { flex-basis: 100%; font-size: 11px; line-height: 1.4; }
+.waitlist { grid-area: waitlist; }
+.wait-filter { display: flex; gap: 8px; align-items: center; font-size: 11px; color: var(--muted); white-space: nowrap; }
+.wait-filter select { width: auto; min-height: 30px; font-size: 12px; padding: 4px; }
+#waitlist-list { margin: 0 21px 17px; }
+.wait-row { display: grid; grid-template-columns: minmax(140px,1.05fr) minmax(140px,1fr) minmax(185px,1.1fr) minmax(80px,.4fr); gap: 8px 15px; align-items: start; border-top: 1px solid var(--line); padding: 12px 0; overflow-wrap: anywhere; font-size: 12px; }
+.wait-row div > small { display: block; color: var(--muted); font-size: 11px; margin-top: 3px; line-height: 1.5; }
+.wait-status { display: inline-block; padding: 3px 7px; border-radius: 4px; font-size: 11px; font-weight: 600; background: #eef2ef; color: #506159; }
+.wait-status.is-waiting { color: #775421; background: #fbefd9; }
+.wait-status.is-allocated { color: #336247; background: #e3f2e0; }
+.wait-receipt { margin-top: 4px; color: var(--muted); font-size: 11px; }
+.wait-receipt summary { cursor: pointer; width: fit-content; }
+.wait-receipt p { margin-top: 4px; font: 11px/1.5 var(--mono); }
+.wait-row a, .queue-link { color: var(--brand); text-decoration: underline; text-underline-offset: 2px; }
+.wait-consent { border: 1px solid #c9dad1; border-radius: 6px; margin-top: 12px; padding: 10px 12px; background: #f3f8f4; }
+.wait-consent strong { font-size: 13px; }
+.wait-consent p { margin: 4px 0 8px; }
+.wait-buttons { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
+.booking-row:target { background: #eef7e9; }
 @media (max-width: 950px) {
   .mast-inner, main { padding-inline: 18px; }
   .workspace { grid-template-columns: minmax(0,1.6fr) minmax(270px,1fr); gap: 12px; }
   .panel-head { padding-inline: 15px; } .legend, .timeline-scroll, #plan-body, #booking-list, fieldset { padding-inline: 15px; }
+  #waitlist-list { margin-inline: 15px; }
 }
 @media (max-width: 780px) {
   .mast-inner { gap: 20px; justify-content: space-between; }
   nav { gap: 13px; }
-  .workspace { grid-template-columns: 1fr; grid-template-areas: "timeline" "request" "result" "bookings"; }
+  .workspace { grid-template-columns: 1fr; grid-template-areas: "timeline" "request" "result" "waitlist" "bookings"; }
+  .wait-row { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .booking-row { grid-template-columns: 1fr 1fr; gap: 5px 12px; }
   .booking-actions { grid-column: 1/-1; }
 }

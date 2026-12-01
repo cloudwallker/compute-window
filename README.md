@@ -2,9 +2,9 @@
 
 A GPU reservation desk for machine learning teams.
 
-Choose a GPU model, card count, duration and deadline. The scheduling agent checks the entire training window against existing reservations, maintenance and team quotas. A platform engineer can inspect its reasoning and confirm a slot.
+Choose a GPU model, card count, duration and deadline. The scheduling agent checks reservations, maintenance and team quotas across the entire window. If existing users hold the resources, a team can compare a later finish or authorize a waitlist request under its original deadline.
 
-English · [中文](README_ZH.md) · [Measured results](verification/acceptance-result.json)
+English · [中文](README_ZH.md) · [Reservation measurements](verification/acceptance-result.json) · [Waitlist measurements](verification/waitlist-result.json)
 
 ![Scheduling desk showing three resource pools, a two-hour A100 request and its three candidate windows](docs/capacity-board.png)
 
@@ -24,11 +24,21 @@ Open the address printed by the service. It starts on port 8080 and persists cha
 2. Change the deadline to 11:00 and generate again. The agent keeps the hardware and duration fixed, searches to the end of the day and suggests noon. **采用建议截止时间** applies the new deadline and replans. The operator still chooses whether to book.
 3. Generate the same proposal in a second tab before confirming it in the first. The first confirmation charges eight GPU-hours. Trying to confirm the same slot in the second tab returns a conflict. Release the reservation to make the slot and quota available again.
 
+## Keep a deadline and wait for capacity
+
+On the initial calendar, reserve four A100s from 10:00 to 12:00 for two hours. Submit a second task with a different name and the same requirements. Select **加入候补**, review the original window and the eight GPU-hours it would cost, then select **授权并加入候补**. Waiting consumes no quota. Release the first booking and inspect the second task in the reservation list. Its queue entry links the assigned window to the release that made it possible. A waiting task can be withdrawn.
+
+![Queue showing a waiting A100 task, an allocated L40S task and a withdrawn request](docs/waitlist-handoff.png)
+
+A request can join only if it would fit with the fixed bookings and maintenance left in place. Each release checks waiting requests in arrival order. An older request that still cannot fit keeps its place while later feasible work can proceed. The scheduler recalculates capacity and quota after each allocation. The release and all resulting bookings commit in a single SQLite transaction. Releasing an L40S reservation can free team quota for a job in an A100 pool.
+
 ## Decisions and guarantees
 
-The agent uses explicit scheduling rules and keeps a tool trace. On a capacity failure it can make one additional search for a later finish. A quota failure ends the search. Everything needed to reproduce a recommendation is in the calendar and the request.
+The agent uses explicit scheduling rules and keeps a tool trace. On a capacity failure it can search for a later finish. On a quota failure it checks whether releasing other bookings would restore enough quota under the original deadline.
 
 The scheduler samples each candidate in 30-minute intervals. It ranks by earliest finish, then by the fewest spare cards at the tightest point, then by pool ID. Confirmation takes a SQLite write lock, verifies the chosen window and quota again, and records an idempotency key in the same transaction. Release keeps the receipt, so retrying an old confirmation after release cannot reserve the slot again.
+
+When a confirmation or waitlist response goes missing, the browser remembers the pending request in that tab. After a refresh, re-entering the same request offers receipt recovery, even if capacity has changed. Recovery uses the original key and, for direct bookings, the original window. If the first request never arrived, retrying can complete that same authorized operation while it remains feasible.
 
 The desk operates on pooled card counts for one scheduling day. Its boundary is the shared team planning workspace. Submitting jobs to Kubernetes or Slurm, node topology, user authentication and physical GPU telemetry are outside the implementation.
 
@@ -43,11 +53,22 @@ The [HTTP acceptance runner](verification/acceptance.py) compares the service wi
 | Using only the opening half-hour as the capacity check | Across these requests, 303 request–pool windows passed at the start but ran short of cards before the requested end. |
 | 12 concurrent clients choosing the last four cards in one slot | One reservation was created and 11 received HTTP 409. Twelve retries returned the same receipt. The service charged eight GPU-hours once and returned all eight on release. |
 
-These are functional measurements on a synthetic calendar. The tests open real HTTP connections, persist to SQLite and restart the service. The metrics describe reservation behavior. They do not measure accelerator throughput.
+A second set of 600 requests tests admission with two user reservations present. Of these requests, 280 could book immediately, 62 could wait and 258 could never fit their original constraints that day. For the 62 that could wait, restoring pool capacity alone was sufficient for 56, restoring team quota alone for five, and one required both. [Waitlist measurements](verification/waitlist-result.json)
+
+In a four-entry queue, an older A100 request kept its place while the next L40S task received eight GPU-hours. Twelve concurrent requests to release the same booking produced one handoff. All eight simultaneous direct claims for that window returned HTTP 409. Three releases awarded three reservations in total. The withdrawn entry received none. [HTTP acceptance runner](verification/waitlist_acceptance.py)
+
+The upgrade drill creates active and released reservations with the previous public revision. Three pools, three teams and nine booking rows stayed identical at startup. Both legacy receipts replayed correctly, and releasing the existing booking triggered a new waitlist award. All measurements use a synthetic scheduling day. [Upgrade report](verification/waitlist-upgrade-result.json)
 
 ```shell
 python -m unittest discover -s tests -v
 python verification/acceptance.py
+python verification/waitlist_acceptance.py
+```
+
+Run the upgrade drill from a clone containing the previous Git revision.
+
+```shell
+python verification/waitlist_upgrade.py
 ```
 
 For the optional desktop and 390-pixel browser walkthrough, install Playwright and Chromium, then run the browser check.
@@ -56,16 +77,19 @@ For the optional desktop and 390-pixel browser walkthrough, install Playwright a
 python -m pip install playwright
 python -m playwright install chromium
 python verification/browser.py
+python verification/browser_waitlist.py
 ```
 
 ## HTTP API
 
 | Method and path | Operation |
 | --- | --- |
-| `GET /api/board` | Read pools, maintenance, team quotas and active reservations. |
-| `POST /api/plans` | Send `team_id`, `label`, `model`, `gpus`, `duration_slots`, `earliest` and `deadline` to get up to three options, a trace and any later-window suggestion. |
+| `GET /api/board` | Read pools, maintenance, team quotas, active reservations and queue entries in arrival order. |
+| `POST /api/plans` | Send `team_id`, `label`, `model`, `gpus`, `duration_slots`, `earliest` and `deadline` to get up to three options, a trace, waitlist eligibility and any later-window suggestion. |
 | `POST /api/reservations` | Send the original request plus `option_id` and `idempotency_key`. A new record returns 201, a matching retry 200, and a stale selection or reused key with a different request 409. |
-| `POST /api/reservations/{id}/release` | Send the JSON object `{}` to release a user-created reservation. Repeated calls return the same released record. |
+| `POST /api/waitlist` | Send the original request and `idempotency_key` to authorize automatic allocation. First admission returns 201, a matching retry 200. Directly bookable requests, infeasible requests and conflicting key reuse return 409. |
+| `POST /api/waitlist/{id}/cancel` | Send `{}` to withdraw a waiting entry. An allocated entry returns 409 and can be released through its linked booking. |
+| `POST /api/reservations/{id}/release` | Send `{}` to release a direct or waitlist booking. The `promotions` list identifies this release's awards. A retry returns the original handoff receipt. |
 
 ## Job context
 

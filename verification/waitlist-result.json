@@ -1,0 +1,33 @@
+{
+  "scope": "Synthetic 2026-12-07 capacity calendar, threaded HTTP, file-backed SQLite",
+  "admission": {
+    "requests_checked": 600,
+    "ready": 280,
+    "eligible_with_capacity_alone_restored": 56,
+    "eligible_with_quota_alone_restored": 5,
+    "eligible_only_if_both_restored": 1,
+    "infeasible_even_after_all_user_releases": 258
+  },
+  "fifo_with_feasibility_checks": {
+    "queue_entries": 4,
+    "join_retry_clients": 8,
+    "new_entries_from_join_retries": 1,
+    "pending_entries_after_first_handoff": 2,
+    "skipped_older_infeasible_requests": 1,
+    "gpu_hours_allocated_at_first_handoff": 8,
+    "competing_direct_claims_rejected": 8,
+    "concurrent_release_requests": 12,
+    "distinct_first_handoff_reservations": 1,
+    "successful_handoffs_after_three_releases": 3,
+    "withdrawn_requests_allocated": 0,
+    "receipts_preserved_after_restart": true
+  },
+  "cross_pool_quota": {
+    "released_pool": "lumen-c",
+    "released_gpu_hours": 24,
+    "allocated_pool": "atlas-b",
+    "allocated_gpu_hours": 8.0,
+    "allocated_start": "10:00",
+    "allocated_end": "12:00"
+  }
+}

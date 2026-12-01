@@ -119,6 +119,16 @@ class Handler(BaseHTTPRequestHandler):
                 result = self.server.store.confirm(self.read_object())
                 self.send_json(200 if result["replayed"] else 201, result)
                 return
+            if path == "/api/waitlist":
+                result = self.server.store.join_waitlist(self.read_object())
+                self.send_json(200 if result["replayed"] else 201, result)
+                return
+            cancel = re.fullmatch(r"/api/waitlist/([\w-]+)/cancel", path, re.ASCII)
+            if cancel:
+                if self.read_object():
+                    raise RequestError(400, "撤回候补请提交空 JSON 对象。")
+                self.send_json(200, self.server.store.cancel_waitlist(cancel.group(1)))
+                return
             release = re.fullmatch(r"/api/reservations/([\w-]+)/release", path, re.ASCII)
             if release:
                 if self.read_object():

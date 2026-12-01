@@ -13,6 +13,11 @@ def propose(store, request):
     if original["status"] == "ready":
         return original
 
+    if original["waitlist_eligible"]:
+        detail = "保持原截止时间与训练规格，现有可释放预约归还后有机会排入。候补须由申请人授权。"
+    else:
+        detail = "保留维护、固定任务与团队额度，即使归还所有可释放预约，原条件仍无解。"
+    original["trace"].append({"tool": "check_waitlist_eligibility", "detail": detail})
     original["next_window"] = None
     if original["blocked_by"] == "quota":
         return original
