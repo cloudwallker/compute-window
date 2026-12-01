@@ -69,10 +69,18 @@ class Handler(BaseHTTPRequestHandler):
             raise RequestError(400, "正文长度无效。") from None
         if length < 0 or length > MAX_BODY:
             raise RequestError(413, "请求正文超出允许范围。")
+        # Consume the bounded body before replying. Closing a socket with unread
+        # request data can discard the error response on some TCP stacks.
+        try:
+            body = self.rfile.read(length)
+        except TimeoutError:
+            raise RequestError(408, "接收请求正文超时。") from None
+        if len(body) != length:
+            raise RequestError(400, "请求正文不完整。")
         if self.headers.get_content_type() != "application/json":
             raise RequestError(415, "请求需使用 application/json。")
         try:
-            payload = json.loads(self.rfile.read(length).decode("utf-8"))
+            payload = json.loads(body.decode("utf-8"))
         except (UnicodeError, ValueError, RecursionError):
             raise RequestError(400, "正文不是有效的 UTF-8 JSON。") from None
         if not isinstance(payload, dict):
