@@ -109,6 +109,10 @@ class Handler(BaseHTTPRequestHandler):
                 filename, mime = ASSETS[path]
                 self.send_content(200, mime, (STATIC / filename).read_bytes())
                 return
+            receipt = re.fullmatch(r"/api/reservations/([\w-]+)", path, re.ASCII)
+            if receipt:
+                self.send_json(200, self.server.store.reservation(receipt.group(1)))
+                return
             if path == "/api/board":
                 self.send_json(200, self.server.store.board())
                 return
