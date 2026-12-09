@@ -92,7 +92,7 @@ function renderQuota() {
   const line = element("div", "quota-line");
   byId("quota").replaceChildren(line);
   if (!team) return;
-  line.append(element("strong", "", "团队当日配额"), element("span", "", "已用 " + team.used_gpu_hours + " / " + team.quota_gpu_hours + " GPU·时"));
+  line.append(element("strong", "", "团队当日配额"), element("span", "", "已用 " + team.used_gpu_hours + " / " + team.quota_gpu_hours + " GPU·时，剩余 " + team.remaining_gpu_hours + " GPU·时"));
   const bar = element("div", "quota-track");
   const fill = element("i");
   const usage = team.quota_gpu_hours ? team.used_gpu_hours / team.quota_gpu_hours : 0;
