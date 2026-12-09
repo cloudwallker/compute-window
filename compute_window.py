@@ -135,6 +135,7 @@ class CapacityStore:
             teams = [{
                 "id": t["id"], "name": t["name"], "quota_gpu_hours": t["quota_slots"] / 2,
                 "used_gpu_hours": t["used_slots"] / 2,
+                "remaining_gpu_hours": max(0, t["quota_slots"] - t["used_slots"]) / 2,
             } for t in db.execute(TEAM_USAGE + " GROUP BY t.id ORDER BY t.rowid")]
         for pool in pools:
             pool["bookings"] = [r for r in active if r["pool_id"] == pool["id"]]

@@ -110,3 +110,9 @@ python verification/browser_maintenance.py
 ## 对应岗位
 
 百度深圳 AI Infra 异构算力基础设施研发实习生（J106488，2026-10-13）涉及资源库存、容量管理、分配与回收，对应本项目的库存看板和预约事务。Microsoft AI 的 Compute Orchestration & Scheduling 面向有经验的工程师，可用来理解排程与配额管理的进阶职责。[百度招聘原文](https://talent.baidu.com/jobs/detail/INTERN/08beeca9-5e79-4a66-853e-00647d2291c6) · [Microsoft AI 招聘原文](https://job-boards.greenhouse.io/microsoftcorporation/jobs/4393720009)
+
+预约面板和 API 现在显示选中团队的剩余 GPU 时数，并随预约与释放同步更新。
+
+```sh
+python server.py
+```

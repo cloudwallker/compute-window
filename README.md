@@ -110,3 +110,9 @@ python verification/browser_maintenance.py
 ## Job context
 
 Baidu's Shenzhen AI infrastructure internship J106488 describes resource inventory, allocation, reclamation and capacity operations. This project models those responsibilities at the reservation API. Microsoft AI's experienced Compute Orchestration & Scheduling role provides a second reference for placement and quota management. [Baidu Careers](https://talent.baidu.com/jobs/detail/INTERN/08beeca9-5e79-4a66-853e-00647d2291c6) · [Microsoft AI job description](https://job-boards.greenhouse.io/microsoftcorporation/jobs/4393720009)
+
+See the selected team's remaining GPU-hours on the reservation board and in the board API after reservations or releases.
+
+```sh
+python server.py
+```

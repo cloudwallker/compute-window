@@ -23,6 +23,16 @@ class CapacityTests(unittest.TestCase):
         first = self.store.plan(request)["options"][0]
         return {**request, "option_id": first["id"], "idempotency_key": key}
 
+    def test_quota_balance_tracks_reservation_and_release(self):
+        def remaining():
+            return next(t["remaining_gpu_hours"] for t in self.store.board()["teams"] if t["id"] == "vision")
+        initial = remaining()
+        self.store.confirm(self.choice("balance"))
+        self.assertEqual(initial - 8, remaining())
+        reservation = next(b for b in self.store.board()["reservations"] if b["label"] == REQUEST["label"] and b["cancellable"])
+        self.store.release(reservation["id"])
+        self.assertEqual(initial, remaining())
+
     def rejected(self, status, method, *args):
         with self.assertRaises(DomainError) as error:
             method(*args)
