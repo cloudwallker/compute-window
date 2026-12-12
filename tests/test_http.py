@@ -31,6 +31,24 @@ class HttpContractTests(unittest.TestCase):
         self.assertEqual(ok(self.base, "/api/board"), board)
         self.assertFalse(ok(self.base, url, {})["replayed"])
 
+    def test_smaller_count_is_feasible_maximal_and_read_only(self):
+        before = ok(self.base, "/api/board")
+        for desired, cause, expected in [(8, "capacity", 4), (1024, "quota", 4)]:
+            original = dict(DEFAULT, earliest="10:00", deadline="12:00", gpus=desired)
+            result = ok(self.base, "/api/plans", original)
+            self.assertEqual(result["blocked_by"], cause)
+            self.assertEqual(result["options"], [])
+            suggestion = result["smaller_window"]
+            self.assertNotIn("id", suggestion)
+            self.assertEqual(suggestion["gpus"], expected)
+            plan = ok(self.base, "/api/plans", dict(original, gpus=expected))
+            self.assertIsNone(plan["smaller_window"])
+            self.assertEqual({k: plan["options"][0][k] for k in suggestion}, suggestion)
+            self.assertFalse(ok(self.base, "/api/plans", dict(original, gpus=expected + 1))["options"])
+        unavailable = dict(DEFAULT, earliest="08:00", deadline="09:00", duration_slots=2)
+        self.assertIsNone(ok(self.base, "/api/plans", unavailable)["smaller_window"])
+        self.assertEqual(ok(self.base, "/api/board"), before)
+
     def test_suggestion_needs_a_new_plan(self):
         original = dict(DEFAULT, deadline="11:00")
         result = ok(self.base, "/api/plans", original)

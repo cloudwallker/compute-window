@@ -116,3 +116,7 @@ See the selected team's remaining GPU-hours on the reservation board and in the 
 ```sh
 python server.py
 ```
+
+## Keep the deadline with fewer GPUs
+
+A blocked plan can offer the largest feasible smaller GPU count for the same model, duration and time bounds. The `smaller_window` preview uses current quota, maintenance and reservations. Selecting it runs a new check. Only explicit confirmation reserves capacity.

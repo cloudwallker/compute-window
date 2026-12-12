@@ -375,6 +375,16 @@ function renderPlan() {
     badge.textContent = "受限";
     caption.textContent = plan.input.label;
     body.append(element("p", "message blocked-note", data.reason));
+    if (data.smaller_window && !pendingRequests.has(plan.fingerprint)) {
+      const next = data.smaller_window, suggestion = element("div", "suggest");
+      suggestion.append(element("p", "message", "保持型号、时长和截止时间，当前最多可用 " +
+        next.gpus + " 张 GPU。可重新核查 " + next.pool_name + " 的 " + next.start + "–" + next.end + " 窗口。"));
+      suggestion.append(button("按 " + next.gpus + " 张 GPU 重新排程", "outline-button", () => {
+        byId("gpu-count").value = String(next.gpus);
+        form.requestSubmit();
+      }));
+      body.append(suggestion);
+    }
     if (data.next_window && !pendingRequests.has(plan.fingerprint)) {
       const next = data.next_window, suggestion = element("div", "suggest");
       suggestion.append(element("p", "message", "保留原卡数和时长，将截止时间延后 " + next.extra_minutes + " 分钟至 " + next.suggested_deadline + "，可重新核查 " + next.pool_name + " 的 " + next.start + "–" + next.end + " 窗口。"));

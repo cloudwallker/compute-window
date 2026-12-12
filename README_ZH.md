@@ -116,3 +116,7 @@ python verification/browser_maintenance.py
 ```sh
 python server.py
 ```
+
+## 减少卡数，保留截止时间
+
+原请求受限时，系统会在型号、时长和起止限制不变的前提下，找出少用几张卡就能排入的方案，优先保留尽可能多的卡。`smaller_window` 预览同时考虑配额、维护和已有预约。采用建议只会重新排程，确认后才占用容量。
