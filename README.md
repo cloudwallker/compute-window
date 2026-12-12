@@ -22,7 +22,7 @@ Open the address printed by the service. It starts on port 8080 and persists cha
 
 1. Keep the default vision-team request for four A100s for two hours. Select **生成排程方案**. Atlas B from 10:00 to 12:00 is the first choice. The trace reports how many windows passed the capacity check.
 2. Change the deadline to 11:00 and generate again. The agent keeps the hardware and duration fixed, searches to the end of the day and suggests noon. **采用建议截止时间** applies the new deadline and replans. The operator still chooses whether to book.
-3. Generate the same proposal in a second tab before confirming it in the first. The first confirmation charges eight GPU-hours. Trying to confirm the same slot in the second tab returns a conflict. Release the reservation to make the slot and quota available again.
+3. Generate the same proposal in a second tab before confirming it in the first. The first confirmation charges eight GPU-hours. Trying to confirm the same slot in the second tab returns a conflict. Release the reservation to make the slot and quota available again. Use `GET /api/reservations/{id}` to look up the receipt before or after release. An unknown ID returns 404.
 
 ## Keep a deadline and wait for capacity
 
