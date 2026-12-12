@@ -110,3 +110,17 @@ python verification/browser_maintenance.py
 ## 对应岗位
 
 百度深圳 AI Infra 异构算力基础设施研发实习生（J106488，2026-10-13）涉及资源库存、容量管理、分配与回收，对应本项目的库存看板和预约事务。Microsoft AI 的 Compute Orchestration & Scheduling 面向有经验的工程师，可用来理解排程与配额管理的进阶职责。[百度招聘原文](https://talent.baidu.com/jobs/detail/INTERN/08beeca9-5e79-4a66-853e-00647d2291c6) · [Microsoft AI 招聘原文](https://job-boards.greenhouse.io/microsoftcorporation/jobs/4393720009)
+
+预约面板和 API 现在显示选中团队的剩余 GPU 时数，并随预约与释放同步更新。
+
+```sh
+python server.py
+```
+
+## 减少卡数，保留截止时间
+
+原请求受限时，系统会在型号、时长和起止限制不变的前提下，找出少用几张卡就能排入的方案，优先保留尽可能多的卡。`smaller_window` 预览同时考虑配额、维护和已有预约。采用建议只会重新排程，确认后才占用容量。
+
+## 保留全部卡数，缩短时长
+
+如果训练必须使用原卡数，可查看 `shorter_window` 建议的最长连续时长。它保留型号、卡数和起止限制，同时检查剩余额度。以初始看板为例，10:00 至 12:00 申请 8 张 A100 时，可选择 11:00 至 12:00 运行一小时。点击后重新排程，确认前不占用资源。

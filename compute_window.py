@@ -4,7 +4,7 @@ import sqlite3
 import threading
 import uuid
 from contextlib import contextmanager, nullcontext
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 
 from scheduler import DAY, SLOTS, DomainError, Request, clock, digest, ranked_windows, slot_at, text_field
@@ -135,6 +135,7 @@ class CapacityStore:
             teams = [{
                 "id": t["id"], "name": t["name"], "quota_gpu_hours": t["quota_slots"] / 2,
                 "used_gpu_hours": t["used_slots"] / 2,
+                "remaining_gpu_hours": max(0, t["quota_slots"] - t["used_slots"]) / 2,
             } for t in db.execute(TEAM_USAGE + " GROUP BY t.id ORDER BY t.rowid")]
         for pool in pools:
             pool["bookings"] = [r for r in active if r["pool_id"] == pool["id"]]
@@ -169,12 +170,36 @@ class CapacityStore:
                       f"{len(windows)} 个窗口可用，按最早完成、最小剩余卡数、资源池编号依次排序。"})
         return windows, trace, "找到满足时段、卡数和团队额度的预约方案。", None
 
+    def _reduced_window(self, db, request, field):
+        # Holding every other input fixed, reducing cards or shortening an
+        # already feasible window cannot increase quota or capacity usage.
+        low, high = 1, getattr(request, field) - 1
+        best = None
+        while low <= high:
+            count = (low + high) // 2
+            options = self._evaluate(db, replace(request, **{field: count}))[0]
+            if options:
+                best = (options[0], count)
+                low = count + 1
+            else:
+                high = count - 1
+        if best is None:
+            return None
+        # A suggestion cannot be confirmed until the applicant replans.
+        window, count = best
+        preview = {key: window[key] for key in ("gpus", "pool_name", "start", "end")}
+        preview[field] = count
+        return preview
+
     def plan(self, payload):
         request = Request.parse(payload)
         with self.transaction() as db:
             windows, trace, reason, blocked_by = self._evaluate(db, request)
             eligible = not windows and bool(self._evaluate(db, request, baseline_only=True)[0])
+            smaller = None if windows else self._reduced_window(db, request, "gpus")
+            shorter = None if windows else self._reduced_window(db, request, "duration_slots")
         return {"status": "ready" if windows else "blocked", "options": windows[:3],
+                "smaller_window": smaller, "shorter_window": shorter,
                 "trace": trace, "reason": reason, "blocked_by": blocked_by, "waitlist_eligible": eligible}
 
     def join_waitlist(self, payload):

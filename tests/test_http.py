@@ -31,6 +31,47 @@ class HttpContractTests(unittest.TestCase):
         self.assertEqual(ok(self.base, "/api/board"), board)
         self.assertFalse(ok(self.base, url, {})["replayed"])
 
+    def test_smaller_count_is_feasible_maximal_and_read_only(self):
+        before = ok(self.base, "/api/board")
+        for desired, cause, expected in [(8, "capacity", 4), (1024, "quota", 4)]:
+            original = dict(DEFAULT, earliest="10:00", deadline="12:00", gpus=desired)
+            result = ok(self.base, "/api/plans", original)
+            self.assertEqual(result["blocked_by"], cause)
+            self.assertEqual(result["options"], [])
+            suggestion = result["smaller_window"]
+            self.assertNotIn("id", suggestion)
+            self.assertEqual(suggestion["gpus"], expected)
+            plan = ok(self.base, "/api/plans", dict(original, gpus=expected))
+            self.assertIsNone(plan["smaller_window"])
+            self.assertEqual({k: plan["options"][0][k] for k in suggestion}, suggestion)
+            self.assertFalse(ok(self.base, "/api/plans", dict(original, gpus=expected + 1))["options"])
+        unavailable = dict(DEFAULT, earliest="08:00", deadline="09:00", duration_slots=2)
+        self.assertIsNone(ok(self.base, "/api/plans", unavailable)["smaller_window"])
+        self.assertEqual(ok(self.base, "/api/board"), before)
+
+    def test_shorter_window_maximizes_continuous_time_without_reducing_cards(self):
+        before = ok(self.base, "/api/board")
+        for original, cause, expected in [
+            (dict(DEFAULT, gpus=8, earliest="10:00", deadline="12:00"), "capacity", 2),
+            (dict(DEFAULT, gpus=8, model="L40S", duration_slots=8, deadline="20:00"), "quota", 6),
+            (dict(DEFAULT, gpus=1, earliest="19:30", deadline="20:00"), "capacity", 1),
+        ]:
+            result = ok(self.base, "/api/plans", original)
+            self.assertEqual(result["blocked_by"], cause)
+            shorter = result["shorter_window"]
+            self.assertNotIn("id", shorter)
+            self.assertEqual(shorter["duration_slots"], expected)
+            self.assertEqual(shorter["gpus"], original["gpus"])
+            plan = ok(self.base, "/api/plans", dict(original, duration_slots=expected))
+            self.assertIsNone(plan["shorter_window"])
+            for key in ("start", "end", "gpus", "pool_name"):
+                self.assertEqual(plan["options"][0][key], shorter[key])
+            longer = dict(original, duration_slots=expected + 1)
+            self.assertFalse(ok(self.base, "/api/plans", longer)["options"])
+        none = dict(DEFAULT, earliest="08:00", deadline="09:00")
+        self.assertIsNone(ok(self.base, "/api/plans", none)["shorter_window"])
+        self.assertEqual(ok(self.base, "/api/board"), before)
+
     def test_reservation_lookup_preserves_released_receipts(self):
         option = ok(self.base, "/api/plans", DEFAULT)["options"][0]
         created = ok(self.base, "/api/reservations", dict(DEFAULT, option_id=option["id"], idempotency_key="receipt"))
