@@ -124,3 +124,7 @@ A blocked plan can offer the largest feasible smaller GPU count for the same mod
 ## Keep all GPUs for a shorter run
 
 For jobs that need every requested card, `shorter_window` shows the longest uninterrupted run that fits the original time bounds, model, card count and remaining quota. On the initial board, an eight-card A100 request between 10:00 and 12:00 can run from 11:00 to 12:00. Choosing that duration rechecks the schedule and leaves capacity untouched until confirmation.
+
+## Identify the tightest half hour
+
+Each suggested window now displays the start of its lowest-capacity half hour together with the remaining GPU count after booking. If several slots tie, the first is shown. The API returns this time as `bottleneck_start`. Ranking and confirmation rules stay the same.

@@ -23,6 +23,18 @@ class CapacityTests(unittest.TestCase):
         first = self.store.plan(request)["options"][0]
         return {**request, "option_id": first["id"], "idempotency_key": key}
 
+    def test_bottleneck_marks_first_tight_slot_within_each_pool(self):
+        from scheduler import Request, ranked_windows
+
+        request = Request.parse({**REQUEST, "earliest": "10:00", "deadline": "12:00"})
+        pools = [{"id": name, "model": "A100", "name": name, "capacity": 8} for name in ("A", "B")]
+        bookings = [{"pool_id": "A", "start_slot": 5, "end_slot": 7, "gpus": 4},
+                    {"pool_id": "B", "start_slot": 0, "end_slot": 3, "gpus": 3}]
+        rows, count = ranked_windows(request, pools, bookings)
+        self.assertEqual(count, 2)
+        self.assertEqual([(row["pool_id"], row["remaining_gpus"], row["bottleneck_start"])
+                          for row in rows], [("A", 0, "10:30"), ("B", 4, "10:00")])
+
     def test_quota_balance_tracks_reservation_and_release(self):
         def remaining():
             return next(t["remaining_gpu_hours"] for t in self.store.board()["teams"] if t["id"] == "vision")

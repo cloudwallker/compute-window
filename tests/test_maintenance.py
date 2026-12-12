@@ -1,4 +1,5 @@
 import sqlite3
+from contextlib import closing
 import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
@@ -175,26 +176,26 @@ class MaintenanceTests(unittest.TestCase):
         mid = self.store.schedule_maintenance(self.schedule_args("maint"))["maintenance"]["id"]
         queued = self.store.join_waitlist({**TASK, "idempotency_key": "wait"})["entry"]
         before = self.store.board()
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("""CREATE TRIGGER stop_award BEFORE UPDATE OF status ON waitlist
                           WHEN NEW.status='allocated' BEGIN SELECT RAISE(ABORT,'write failed'); END""")
         with self.assertRaises(sqlite3.IntegrityError):
             self.store.finish_maintenance(mid)
         self.assertEqual(before, self.store.board())
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("DROP TRIGGER stop_award")
         self.assertEqual(queued["id"], self.store.finish_maintenance(mid)["promotions"][0]["id"])
 
     def test_failed_maintenance_receipt_rolls_back_capacity_booking(self):
         before = self.store.board()
         draft = self.schedule_args("retry")
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("""CREATE TRIGGER stop_receipt BEFORE INSERT ON maintenance_window
                           BEGIN SELECT RAISE(ABORT,'write failed'); END""")
         with self.assertRaises(sqlite3.IntegrityError):
             self.store.schedule_maintenance(draft)
         self.assertEqual(before, self.store.board())
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("DROP TRIGGER stop_receipt")
         self.assertFalse(self.store.schedule_maintenance(draft)["replayed"])
 
@@ -203,12 +204,12 @@ class MaintenanceTests(unittest.TestCase):
         queue = self.store.join_waitlist({**TASK, "idempotency_key": "legacy-queue"})["entry"]
         before = self.store.board()
         # All previous tables retain their original schema. Remove only the new empty receipt table.
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("DROP TABLE maintenance_window")
         reopened = self.race([(CapacityStore, self.path)] * 4)
         self.assertTrue(all(s.board() == before for s in reopened))
         self.assertEqual(queue["id"], reopened[0].release(held)["promotions"][0]["id"])
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             self.assertEqual([], db.execute("PRAGMA foreign_key_check").fetchall())
 
 

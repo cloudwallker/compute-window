@@ -429,7 +429,7 @@ function renderPlan() {
       });
       label.append(radio, element("strong", "", opt.start + "–" + opt.end),
         element("small", "", (i === 0 ? "首选 · " : "") + opt.pool_name),
-        element("small", "", "预约后余 " + opt.remaining_gpus + " 卡"));
+        element("small", "", opt.bottleneck_start + " 起半小时最紧张，预约后余 " + opt.remaining_gpus + " 卡"));
       choices.append(label);
     }
     body.append(choices);

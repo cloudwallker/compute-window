@@ -1,4 +1,5 @@
 import sqlite3
+from contextlib import closing
 import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
@@ -146,13 +147,13 @@ class WaitlistTests(unittest.TestCase):
         first = self.join("first", gpus=4, label="第一组")
         second = self.join("second", gpus=4, label="第二组")
         before = self.store.board()
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("""CREATE TRIGGER stop_second BEFORE INSERT ON booking
                           WHEN NEW.label='第二组' BEGIN SELECT RAISE(ABORT, 'write failed'); END""")
         with self.assertRaises(sqlite3.IntegrityError):
             self.store.release(held)
         self.assertEqual(before, self.store.board())
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("DROP TRIGGER stop_second")
         self.assertEqual([first["id"], second["id"]],
                          [r["id"] for r in self.store.release(held)["promotions"]])
@@ -186,14 +187,14 @@ class WaitlistTests(unittest.TestCase):
         receipt = self.store.confirm(request)["reservation"]
         before = self.store.board()
         # Removing only the additive table recreates the complete first-release schema.
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("DROP TABLE waitlist")
             schema_before = db.execute("SELECT sql FROM sqlite_master WHERE name='booking'").fetchone()
         stores = self.race([(CapacityStore, self.path)] * 4)
         for reopened in stores:
             self.assertEqual(before, reopened.board())
             self.assertEqual(receipt, reopened.confirm(request)["reservation"])
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             self.assertEqual(schema_before, db.execute("SELECT sql FROM sqlite_master WHERE name='booking'").fetchone())
             self.assertEqual([], db.execute("PRAGMA foreign_key_check").fetchall())
         entry = self.join("after-upgrade")

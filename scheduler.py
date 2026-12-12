@@ -86,17 +86,20 @@ def ranked_windows(request, pools, booked):
     options = []
     inspected = 0
     request_hash = digest([DAY, asdict(request)])
+    by_pool = {}
+    for booking in booked:
+        by_pool.setdefault(booking["pool_id"], []).append(booking)
     for pool in pools:
         if pool["model"] != request.model:
             continue
         free = [pool["capacity"]] * SLOTS
-        for booking in booked:
-            if booking["pool_id"] == pool["id"]:
-                for slot in range(booking["start_slot"], booking["end_slot"]):
-                    free[slot] -= booking["gpus"]
+        for booking in by_pool.get(pool["id"], ()):
+            for slot in range(booking["start_slot"], booking["end_slot"]):
+                free[slot] -= booking["gpus"]
         for start in range(request.earliest, request.deadline - request.duration_slots + 1):
             end = start + request.duration_slots
-            remaining = min(free[start:end]) - request.gpus
+            minimum = min(free[start:end])
+            remaining = minimum - request.gpus
             inspected += 1
             if remaining >= 0:
                 options.append({
@@ -104,6 +107,7 @@ def ranked_windows(request, pools, booked):
                     "pool_id": pool["id"], "pool_name": pool["name"],
                     "start": clock(start), "end": clock(end),
                     "gpus": request.gpus, "remaining_gpus": remaining,
+                    "bottleneck_start": clock(free.index(minimum, start, end)),
                 })
     options.sort(key=lambda opt: (opt["end"], opt["remaining_gpus"], opt["pool_id"]))
     return options, inspected
