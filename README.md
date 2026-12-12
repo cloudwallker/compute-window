@@ -120,3 +120,7 @@ python server.py
 ## Keep the deadline with fewer GPUs
 
 A blocked plan can offer the largest feasible smaller GPU count for the same model, duration and time bounds. The `smaller_window` preview uses current quota, maintenance and reservations. Selecting it runs a new check. Only explicit confirmation reserves capacity.
+
+## Keep all GPUs for a shorter run
+
+For jobs that need every requested card, `shorter_window` shows the longest uninterrupted run that fits the original time bounds, model, card count and remaining quota. On the initial board, an eight-card A100 request between 10:00 and 12:00 can run from 11:00 to 12:00. Choosing that duration rechecks the schedule and leaves capacity untouched until confirmation.

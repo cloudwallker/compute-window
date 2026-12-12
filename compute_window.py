@@ -170,32 +170,36 @@ class CapacityStore:
                       f"{len(windows)} 个窗口可用，按最早完成、最小剩余卡数、资源池编号依次排序。"})
         return windows, trace, "找到满足时段、卡数和团队额度的预约方案。", None
 
-    def _smaller_window(self, db, request):
-        # On a fixed snapshot any feasible count also admits all lower counts.
-        # Search at most ten times for a request of up to 1024 cards.
-        low, high = 1, request.gpus - 1
+    def _reduced_window(self, db, request, field):
+        # Holding every other input fixed, reducing cards or shortening an
+        # already feasible window cannot increase quota or capacity usage.
+        low, high = 1, getattr(request, field) - 1
         best = None
         while low <= high:
             count = (low + high) // 2
-            options = self._evaluate(db, replace(request, gpus=count))[0]
+            options = self._evaluate(db, replace(request, **{field: count}))[0]
             if options:
-                best = options[0]
+                best = (options[0], count)
                 low = count + 1
             else:
                 high = count - 1
         if best is None:
             return None
         # A suggestion cannot be confirmed until the applicant replans.
-        return {key: best[key] for key in ("gpus", "pool_name", "start", "end")}
+        window, count = best
+        preview = {key: window[key] for key in ("gpus", "pool_name", "start", "end")}
+        preview[field] = count
+        return preview
 
     def plan(self, payload):
         request = Request.parse(payload)
         with self.transaction() as db:
             windows, trace, reason, blocked_by = self._evaluate(db, request)
             eligible = not windows and bool(self._evaluate(db, request, baseline_only=True)[0])
-            smaller = None if windows else self._smaller_window(db, request)
+            smaller = None if windows else self._reduced_window(db, request, "gpus")
+            shorter = None if windows else self._reduced_window(db, request, "duration_slots")
         return {"status": "ready" if windows else "blocked", "options": windows[:3],
-                "smaller_window": smaller,
+                "smaller_window": smaller, "shorter_window": shorter,
                 "trace": trace, "reason": reason, "blocked_by": blocked_by, "waitlist_eligible": eligible}
 
     def join_waitlist(self, payload):

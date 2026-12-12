@@ -49,6 +49,29 @@ class HttpContractTests(unittest.TestCase):
         self.assertIsNone(ok(self.base, "/api/plans", unavailable)["smaller_window"])
         self.assertEqual(ok(self.base, "/api/board"), before)
 
+    def test_shorter_window_maximizes_continuous_time_without_reducing_cards(self):
+        before = ok(self.base, "/api/board")
+        for original, cause, expected in [
+            (dict(DEFAULT, gpus=8, earliest="10:00", deadline="12:00"), "capacity", 2),
+            (dict(DEFAULT, gpus=8, model="L40S", duration_slots=8, deadline="20:00"), "quota", 6),
+            (dict(DEFAULT, gpus=1, earliest="19:30", deadline="20:00"), "capacity", 1),
+        ]:
+            result = ok(self.base, "/api/plans", original)
+            self.assertEqual(result["blocked_by"], cause)
+            shorter = result["shorter_window"]
+            self.assertNotIn("id", shorter)
+            self.assertEqual(shorter["duration_slots"], expected)
+            self.assertEqual(shorter["gpus"], original["gpus"])
+            plan = ok(self.base, "/api/plans", dict(original, duration_slots=expected))
+            self.assertIsNone(plan["shorter_window"])
+            for key in ("start", "end", "gpus", "pool_name"):
+                self.assertEqual(plan["options"][0][key], shorter[key])
+            longer = dict(original, duration_slots=expected + 1)
+            self.assertFalse(ok(self.base, "/api/plans", longer)["options"])
+        none = dict(DEFAULT, earliest="08:00", deadline="09:00")
+        self.assertIsNone(ok(self.base, "/api/plans", none)["shorter_window"])
+        self.assertEqual(ok(self.base, "/api/board"), before)
+
     def test_suggestion_needs_a_new_plan(self):
         original = dict(DEFAULT, deadline="11:00")
         result = ok(self.base, "/api/plans", original)
